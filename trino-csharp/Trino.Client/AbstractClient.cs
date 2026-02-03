@@ -27,11 +27,26 @@ namespace Trino.Client
 
         protected AbstractClient(ClientSession session, ILoggerWrapper logger, CancellationToken cancellationToken)
         {
-            this.httpClient = new HttpClient();
+            this.httpClient = CreateHttpClient(session);
             Session = session;
             this.logger = logger;
             this.cancellationToken = cancellationToken;
             this.protocolHeaders = new ProtocolHeaders(session.Properties.ServerType);
+        }
+
+        protected virtual HttpClient CreateHttpClient(ClientSession session)
+        {
+            if (session?.Properties?.HttpClient != null)
+            {
+                return session.Properties.HttpClient;
+            }
+
+            if (session?.Properties?.HttpClientHandler != null)
+            {
+                return new HttpClient(session.Properties.HttpClientHandler);
+            }
+
+            return new HttpClient();
         }
 
         /// <summary>
