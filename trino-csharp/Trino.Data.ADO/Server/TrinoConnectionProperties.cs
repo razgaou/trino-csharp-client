@@ -4,6 +4,7 @@ using Trino.Client.Auth;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net.Http;
 
 namespace Trino.Data.ADO.Server
 {
@@ -171,6 +172,26 @@ namespace Trino.Data.ADO.Server
         public bool UseSystemTrustStore { get; set; }
 
         /// <summary>
+        /// Apply TLS settings to an injected HttpClientHandler (opt-in).
+        /// </summary>
+        public bool ApplyTlsSettingsToInjectedHandler { get; set; }
+
+        /// <summary>
+        /// Apply compression headers when using an injected HttpClientHandler (opt-in).
+        /// </summary>
+        public bool ApplyCompressionToInjectedHandler { get; set; }
+
+        /// <summary>
+        /// Optional injected HttpClient for custom transport behavior.
+        /// </summary>
+        public HttpClient HttpClient { get; set; }
+
+        /// <summary>
+        /// Optional injected HttpClientHandler for custom transport behavior.
+        /// </summary>
+        public HttpClientHandler HttpClientHandler { get; set; }
+
+        /// <summary>
         /// The timezone for query processing. Defaults to the timezone of the Trino cluster, and not the timezone of the client.
         /// </summary>
         public string TimeZone { get; set; }
@@ -220,7 +241,11 @@ namespace Trino.Data.ADO.Server
                 AllowSelfSignedServerCert = this.AllowSelfSignedServerCert,
                 TrustedCertPath = this.TrustedCertPath,
                 UseSystemTrustStore = this.UseSystemTrustStore,
-                ServerType = this.ServerType
+                ServerType = this.ServerType,
+                HttpClient = this.HttpClient,
+                HttpClientHandler = this.HttpClientHandler,
+                ApplyTlsSettingsToInjectedHandler = this.ApplyTlsSettingsToInjectedHandler,
+                ApplyCompressionToInjectedHandler = this.ApplyCompressionToInjectedHandler
             };
             return new ClientSession(properties, this.Auth);
         }

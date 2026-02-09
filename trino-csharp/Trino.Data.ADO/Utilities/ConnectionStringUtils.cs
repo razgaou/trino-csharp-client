@@ -297,7 +297,14 @@ namespace Trino.Data.ADO.Utilities
             Type jwtAuth = typeof(TrinoJWTAuth);
             Type ldapAuth = typeof(LDAPAuth);
             Type basicAuth = typeof(BasicAuth);
-            Dictionary<string, Type> authTypes = new Dictionary<string, Type>(StringComparer.InvariantCultureIgnoreCase) { { jwtAuth.Name, jwtAuth }, { ldapAuth.Name, ldapAuth }, {basicAuth.Name, basicAuth} };
+            Type kerberosAuth = typeof(KerberosAuth);
+            Dictionary<string, Type> authTypes = new Dictionary<string, Type>(StringComparer.InvariantCultureIgnoreCase)
+            {
+                { jwtAuth.Name, jwtAuth },
+                { ldapAuth.Name, ldapAuth },
+                { basicAuth.Name, basicAuth },
+                { kerberosAuth.Name, kerberosAuth }
+            };
 
             if (additionalAuthProviders != null)
             {

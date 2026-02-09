@@ -88,9 +88,60 @@ namespace Trino.Client
         {
             this.stopwatch.Start();
             this.State = new QueryState();
+        }
 
-            HttpClientHandler handler = this.Session.Properties.CompressionDisabled ? new HttpClientHandler() : new HttpClientHandler() { AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate };
+        protected override HttpClient CreateHttpClient(ClientSession session)
+        {
+            if (session?.Properties?.HttpClient != null)
+            {
+                return session.Properties.HttpClient;
+            }
 
+            HttpClientHandler handler = session?.Properties?.HttpClientHandler;
+            bool isHandlerProvided = handler != null;
+
+            if (!isHandlerProvided)
+            {
+                handler = session.Properties.CompressionDisabled
+                    ? new HttpClientHandler()
+                    : new HttpClientHandler { AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate };
+
+                ApplyTlsSettingsToHandler(session, handler);
+            }
+            else if (session?.Properties?.ApplyTlsSettingsToInjectedHandler == true)
+            {
+                ApplyTlsSettingsToHandler(session, handler);
+            }
+
+            if (!session.Properties.CompressionDisabled
+                && isHandlerProvided
+                && session.Properties.ApplyCompressionToInjectedHandler)
+            {
+                handler.AutomaticDecompression |= DecompressionMethods.GZip | DecompressionMethods.Deflate;
+            }
+
+            HttpClient httpClient = new HttpClient(handler);
+
+            if (!session.Properties.CompressionDisabled
+                && (!isHandlerProvided || session.Properties.ApplyCompressionToInjectedHandler))
+            {
+                httpClient.DefaultRequestHeaders.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
+            }
+
+            if (!isHandlerProvided)
+            {
+                httpClient.Timeout = Constants.HttpConnectionTimeout;
+            }
+
+            return httpClient;
+        }
+
+        private static void ApplyTlsSettingsToHandler(ClientSession session, HttpClientHandler handler)
+        {
+            if (session?.Properties == null || handler == null)
+            {
+                return;
+            }
 
             if (session.Properties.UseSystemTrustStore)
             {
@@ -124,34 +175,46 @@ namespace Trino.Client
                 }
             }
 
-            handler.ServerCertificateCustomValidationCallback = (HttpRequestMessage, X509Certificate2, x509Chain, sslPolicyErrors) =>
-            {
-                // Allow CN mismatch
-                if (session.Properties.AllowHostNameCNMismatch
-                    && sslPolicyErrors == SslPolicyErrors.RemoteCertificateNameMismatch)
+            Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> tlsPolicy =
+                (HttpRequestMessage, X509Certificate2, x509Chain, sslPolicyErrors) =>
                 {
-                    return true;
-                }
+                    // Allow CN mismatch
+                    if (session.Properties.AllowHostNameCNMismatch
+                        && sslPolicyErrors == SslPolicyErrors.RemoteCertificateNameMismatch)
+                    {
+                        return true;
+                    }
 
-                // Allow self-signed certificates
-                if (session.Properties.AllowSelfSignedServerCert
-                    && sslPolicyErrors == SslPolicyErrors.RemoteCertificateChainErrors
-                    && x509Chain.ChainStatus.Length == 1
-                    && x509Chain.ChainStatus[0].Status == X509ChainStatusFlags.UntrustedRoot)
-                {
-                    return true;
-                }
+                    // Allow self-signed certificates
+                    if (session.Properties.AllowSelfSignedServerCert
+                        && sslPolicyErrors == SslPolicyErrors.RemoteCertificateChainErrors
+                        && x509Chain.ChainStatus.Length == 1
+                        && x509Chain.ChainStatus[0].Status == X509ChainStatusFlags.UntrustedRoot)
+                    {
+                        return true;
+                    }
 
-                // Default validation is not to allow any policy errors.
-                return sslPolicyErrors == SslPolicyErrors.None;
-            };
+                    // Default validation is not to allow any policy errors.
+                    return sslPolicyErrors == SslPolicyErrors.None;
+                };
 
-            HttpClient httpClient = new HttpClient(handler);
-            this.httpClient.Timeout = Constants.HttpConnectionTimeout;
-
-            if (!this.Session.Properties.CompressionDisabled)
+            if (handler.ServerCertificateCustomValidationCallback == null)
             {
-                httpClient.DefaultRequestHeaders.AcceptEncoding.Add(new StringWithQualityHeaderValue("gzip"));
+                handler.ServerCertificateCustomValidationCallback = tlsPolicy;
+            }
+            else
+            {
+                var existingCallback = handler.ServerCertificateCustomValidationCallback;
+                handler.ServerCertificateCustomValidationCallback = (HttpRequestMessage, X509Certificate2, x509Chain, sslPolicyErrors) =>
+                {
+                    bool existingResult = existingCallback(HttpRequestMessage, X509Certificate2, x509Chain, sslPolicyErrors);
+                    if (existingResult)
+                    {
+                        return true;
+                    }
+
+                    return tlsPolicy(HttpRequestMessage, X509Certificate2, x509Chain, sslPolicyErrors);
+                };
             }
         }
 

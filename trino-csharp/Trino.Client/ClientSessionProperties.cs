@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 
 namespace Trino.Client
 {
@@ -64,10 +65,16 @@ namespace Trino.Client
         public bool AllowHostNameCNMismatch { get; set; }
         public bool AllowSelfSignedServerCert { get; set; }
         public bool UseSystemTrustStore { get; set; }
+        public bool ApplyTlsSettingsToInjectedHandler { get; set; }
+        public bool ApplyCompressionToInjectedHandler { get; set; }
 
         // Certificate Settings
         public string TrustedCertPath { get; set; }
         public string TrustedCertificate { get; set; }
+
+        // Custom HTTP client overrides
+        public HttpClient HttpClient { get; set; }
+        public HttpClientHandler HttpClientHandler { get; set; }
 
         /// <summary>
         /// Creates a server URI from component pieces for easier server configuration.
@@ -120,7 +127,11 @@ namespace Trino.Client
                 TimeZone = TimeZone,
                 TraceToken = TraceToken,
                 TransactionId = TransactionId,
-                User = User
+                User = User,
+                HttpClient = HttpClient,
+                HttpClientHandler = HttpClientHandler,
+                ApplyTlsSettingsToInjectedHandler = ApplyTlsSettingsToInjectedHandler,
+                ApplyCompressionToInjectedHandler = ApplyCompressionToInjectedHandler
             };
         }
 
